@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Insurance Incentive Analytics Engine</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .header h1 {
+            color: #1e3c72;
+            font-size: 2em;
+            margin-bottom: 8px;
+            font-weight: 700;
+        }
+
+        .header p {
+            color: #64748b;
+            font-size: 1em;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 400px 1fr;
+            gap: 20px;
+        }
+
+        .sidebar {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            height: fit-content;
+        }
+
+        .content-area {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            min-height: 600px;
+        }
+
+        .section-title {
+            font-size: 1.1em;
+            font-weight: 600;
+            color: #1e3c72;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .upload-section {
+            background: #f8fafc;
+            border: 2px dashed #cbd5e1;
+            border-radius: 8px;
+            padding: 30px;
+            text-align: center;
+            margin-bottom: 20px;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .upload-section:hover {
+            border-color: #2a5298;
+            background: #f1f5f9;
+        }
+
+        .upload-section.dragover {
+            border-color: #1e3c72;
+            background: #e0e7ff;
+        }
+
+        .upload-icon {
+            font-size: 3em;
+            color: #94a3b8;
+            margin-bottom: 15px;
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        .file-label {
+            background: #1e3c72;
+            color: white;
+            padding: 12px 30px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.95em;
+            font-weight: 600;
+            display: inline-block;
+            transition: background 0.2s ease;
+        }
+
+        .file-label:hover {
+            background: #2a5298;
+        }
+
+        .file-name {
+            margin-top: 12px;
+            color: #475569;
+            font-size: 0.9em;
+            font-weight: 500;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        .input-group label {
+            display: block;
+            color: #334155;
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 0.9em;
+        }
+
+        .input-group input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e2e8f0;
+            border-radius: 6px;
+            font-size: 0.95em;
+            transition: border-color 0.3s ease;
+        }
+
+        .input-group input:focus {
+            outline: none;
+            border-color: #2a5298;
+        }
+
+        .analyze-btn {
+            width: 100%;
+            background: #1e3c72;
+            color: white;
+            padding: 14px;
+            border: none;
+            border-radius: 6px;
+            font-size: 1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .analyze-btn:hover:not(:disabled) {
+            background: #2a5298;
+        }
+
+        .analyze-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 40px;
+        }
+
+        .loading.active {
+            display: block;
+        }
+
+        .spinner {
+            border: 4px solid #f3f4f6;
+            border-top: 4px solid #1e3c72;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .preview-section {
+            display: none;
+        }
+
+        .preview-section.active {
+            display: block;
+        }
+
+        .preview-tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #e2e8f0;
+        }
+
+        .tab {
+            padding: 12px 20px;
+            background: none;
+            border: none;
+            border-bottom: 3px solid transparent;
+            cursor: pointer;
+            font-weight: 600;
+            color: #64748b;
+            transition: all 0.2s ease;
+        }
+
+        .tab:hover {
+            color: #1e3c72;
+        }
+
+        .tab.active {
+            color: #1e3c72;
+            border-bottom-color: #1e3c72;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .table-container {
+            overflow-x: auto;
+            margin-bottom: 20px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9em;
+        }
+
+        th {
+            background: #f8fafc;
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+            color: #1e3c72;
+            border-bottom: 2px solid #e2e8f0;
+            white-space: nowrap;
+        }
+
+        td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #f1f5f9;
+            color: #475569;
+        }
+
+        tr:hover {
+            background: #f8fafc;
+        }
+
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .stat-card {
+            background: #f8fafc;
+            padding: 20px;
+            border-radius: 8px;
+            border-left: 4px solid #1e3c72;
+        }
+
+        .stat-card .label {
+            color: #64748b;
+            font-size: 0.85em;
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+
+        .stat-card .value {
+            color: #1e3c72;
+            font-size: 1.8em;
+            font-weight: 700;
+        }
+
+        .download-btn {
+            background: #10b981;
+            color: white;
+            padding: 14px 30px;
+            border: none;
+            border-radius: 6px;
+            font-size: 1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .download-btn:hover {
+            background: #059669;
+        }
+
+        .error {
+            display: none;
+            background: #fee2e2;
+            color: #991b1b;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border-left: 4px solid #dc2626;
+        }
+
+        .error.active {
+            display: block;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #94a3b8;
+        }
+
+        .empty-state i {
+            font-size: 4em;
+            margin-bottom: 20px;
+            opacity: 0.5;
+        }
+
+        .empty-state p {
+            font-size: 1.1em;
+        }
+
+        @media (max-width: 1024px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Insurance Incentive Analytics Engine</h1>
+            <p>TUCHAPE KAZI 2026 - Professional Incentive Analysis System</p>
+        </div>
+
+        <div class="main-content">
+            <div class="sidebar">
+                <div class="section-title">
+                    <i class="fas fa-cog"></i>
+                    Configuration
+                </div>
+
+                <div class="upload-section" id="uploadSection">
+                    <div class="upload-icon">
+                        <i class="fas fa-file-excel"></i>
+                    </div>
+                    <div class="file-input-wrapper">
+                        <input type="file" id="fileInput" class="file-input" accept=".xlsx,.xls">
+                        <label for="fileInput" class="file-label">
+                            <i class="fas fa-upload"></i> Choose Excel File
+                        </label>
+                    </div>
+                    <div class="file-name" id="fileName">No file selected</div>
+                </div>
+
+                <div class="input-group">
+                    <label for="startDate">
+                        <i class="fas fa-calendar-alt"></i> Start Date
+                    </label>
+                    <input type="date" id="startDate" value="2026-01-01">
+                </div>
+
+                <div class="input-group">
+                    <label for="endDate">
+                        <i class="fas fa-calendar-alt"></i> End Date
+                    </label>
+                    <input type="date" id="endDate" value="2026-01-31">
+                </div>
+
+                <button class="analyze-btn" id="analyzeBtn" disabled>
+                    <i class="fas fa-chart-line"></i>
+                    Analyze Incentives
+                </button>
+            </div>
+
+            <div class="content-area">
+                <div class="error" id="error"></div>
+
+                <div class="loading" id="loading">
+                    <div class="spinner"></div>
+                    <p>Processing your data...</p>
+                </div>
+
+                <div class="empty-state" id="emptyState">
+                    <i class="fas fa-chart-bar"></i>
+                    <p>Upload an Excel file and click "Analyze Incentives" to get started</p>
+                </div>
+
+                <div class="preview-section" id="previewSection">
+                    <div class="section-title">
+                        <i class="fas fa-eye"></i>
+                        Report Preview
+                    </div>
+
+                    <div class="stat-grid" id="statsGrid"></div>
+
+                    <div class="preview-tabs">
+                        <button class="tab active" data-tab="agents">
+                            <i class="fas fa-users"></i> Agent Summary
+                        </button>
+                        <button class="tab" data-tab="leadership">
+                            <i class="fas fa-trophy"></i> Leadership Board
+                        </button>
+                        <button class="tab" data-tab="sm">
+                            <i class="fas fa-user-tie"></i> SM Summary
+                        </button>
+                        <button class="tab" data-tab="hoa">
+                            <i class="fas fa-building"></i> HOA Summary
+                        </button>
+                    </div>
+
+                    <div class="tab-content active" id="agents-content"></div>
+                    <div class="tab-content" id="leadership-content"></div>
+                    <div class="tab-content" id="sm-content"></div>
+                    <div class="tab-content" id="hoa-content"></div>
+
+                    <button class="download-btn" id="downloadBtn">
+                        <i class="fas fa-download"></i>
+                        Download Excel Report
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let selectedFile = null;
+        let reportBlob = null;
+        let reportData = null;
+
+        const fileInput = document.getElementById('fileInput');
+        const fileName = document.getElementById('fileName');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const loading = document.getElementById('loading');
+        const emptyState = document.getElementById('emptyState');
+        const previewSection = document.getElementById('previewSection');
+        const error = document.getElementById('error');
+        const uploadSection = document.getElementById('uploadSection');
+        const statsGrid = document.getElementById('statsGrid');
+        const downloadBtn = document.getElementById('downloadBtn');
+
+        // File selection
+        fileInput.addEventListener('change', (e) => {
+            selectedFile = e.target.files[0];
+            if (selectedFile) {
+                fileName.textContent = selectedFile.name;
+                analyzeBtn.disabled = false;
+            }
+        });
+
+        // Drag and drop
+        uploadSection.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadSection.classList.add('dragover');
+        });
+
+        uploadSection.addEventListener('dragleave', () => {
+            uploadSection.classList.remove('dragover');
+        });
+
+        uploadSection.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadSection.classList.remove('dragover');
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                selectedFile = files[0];
+                fileName.textContent = selectedFile.name;
+                analyzeBtn.disabled = false;
+            }
+        });
+
+        // Tab switching
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                
+                tab.classList.add('active');
+                document.getElementById(tab.dataset.tab + '-content').classList.add('active');
+            });
+        });
+
+        // Analyze button
+        analyzeBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+
+            if (!startDate || !endDate) {
+                showError('Please select both start and end dates');
+                return;
+            }
+
+            emptyState.style.display = 'none';
+            previewSection.classList.remove('active');
+            error.classList.remove('active');
+            loading.classList.add('active');
+            analyzeBtn.disabled = true;
+
+            try {
+                const formData = new FormData();
+                formData.append('file', selectedFile);
+                formData.append('start_date', startDate);
+                formData.append('end_date', endDate);
+
+                const response = await fetch('/analyze/weekly', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.detail || 'Analysis failed');
+                }
+
+                reportBlob = await response.blob();
+                await parseAndDisplayReport(reportBlob);
+
+                loading.classList.remove('active');
+                previewSection.classList.add('active');
+
+            } catch (err) {
+                loading.classList.remove('active');
+                emptyState.style.display = 'block';
+                showError(err.message);
+                analyzeBtn.disabled = false;
+            }
+        });
+
+        // Download button
+        downloadBtn.addEventListener('click', () => {
+            if (reportBlob) {
+                const url = window.URL.createObjectURL(reportBlob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `incentive_report_${new Date().toISOString().split('T')[0]}.xlsx`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                window.URL.revokeObjectURL(url);
+            }
+        });
+
+        function showError(message) {
+            error.innerHTML = `<i class="fas fa-exclamation-circle"></i> ${message}`;
+            error.classList.add('active');
+        }
+
+        async function parseAndDisplayReport(blob) {
+            const arrayBuffer = await blob.arrayBuffer();
+            const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+            
+            reportData = {};
+            workbook.SheetNames.forEach(sheetName => {
+                reportData[sheetName] = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName]);
+            });
+
+            displayStats();
+            displayAgentSummary();
+            displayLeadershipBoard();
+            displaySMSummary();
+            displayHOASummary();
+        }
+
+        function displayStats() {
+            const agentData = reportData['Agent Weekly Summary'] || [];
+            const smData = reportData['SM Summary'] || [];
+            const hoaData = reportData['HOA Summary'] || [];
+            
+            const totalAgentIncentives = agentData.reduce((sum, row) => sum + (row['Total Incentive'] || 0), 0);
+            const totalSMIncentives = smData.reduce((sum, row) => sum + (row['Incentive'] || 0), 0);
+            const totalNOP = hoaData.reduce((sum, row) => sum + (row['Total NOP'] || 0), 0);
+            const totalANP = hoaData.reduce((sum, row) => sum + (row['Total ANP'] || 0), 0);
+
+            statsGrid.innerHTML = `
+                <div class="stat-card">
+                    <div class="label">Total Agents</div>
+                    <div class="value">${agentData.length}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label">Agent Incentives</div>
+                    <div class="value">$${totalAgentIncentives.toLocaleString()}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label">SM Incentives</div>
+                    <div class="value">$${totalSMIncentives.toLocaleString()}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label">Total NOP</div>
+                    <div class="value">${totalNOP}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="label">Total ANP</div>
+                    <div class="value">$${totalANP.toLocaleString()}</div>
+                </div>
+            `;
+        }
+
+        function displayAgentSummary() {
+            const data = reportData['Agent Weekly Summary'] || [];
+            const container = document.getElementById('agents-content');
+            
+            if (data.length === 0) {
+                container.innerHTML = '<p>No agent data available</p>';
+                return;
+            }
+
+            let html = '<div class="table-container"><table><thead><tr>';
+            const headers = Object.keys(data[0]);
+            headers.forEach(header => {
+                html += `<th>${header}</th>`;
+            });
+            html += '</tr></thead><tbody>';
+
+            data.slice(0, 50).forEach(row => {
+                html += '<tr>';
+                headers.forEach(header => {
+                    let value = row[header];
+                    if (typeof value === 'number' && header.includes('Incentive')) {
+                        value = '$' + value.toLocaleString();
+                    } else if (typeof value === 'number' && header === 'ANP') {
+                        value = '$' + value.toLocaleString();
+                    }
+                    html += `<td>${value || ''}</td>`;
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div>';
+            if (data.length > 50) {
+                html += `<p style="color: #64748b; font-size: 0.9em;">Showing first 50 of ${data.length} agents</p>`;
+            }
+            container.innerHTML = html;
+        }
+
+        function displayLeadershipBoard() {
+            const data = reportData['Leadership Board'] || [];
+            const container = document.getElementById('leadership-content');
+            
+            if (data.length === 0) {
+                container.innerHTML = '<p>No leadership data available</p>';
+                return;
+            }
+
+            let html = '<div class="table-container"><table><thead><tr>';
+            const headers = Object.keys(data[0]);
+            headers.forEach(header => {
+                html += `<th>${header}</th>`;
+            });
+            html += '</tr></thead><tbody>';
+
+            data.forEach(row => {
+                html += '<tr>';
+                headers.forEach(header => {
+                    let value = row[header];
+                    if (typeof value === 'number' && header.includes('Bonus')) {
+                        value = '$' + value.toLocaleString();
+                    }
+                    html += `<td>${value || ''}</td>`;
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div>';
+            container.innerHTML = html;
+        }
+
+        function displaySMSummary() {
+            const data = reportData['SM Summary'] || [];
+            const container = document.getElementById('sm-content');
+            
+            if (data.length === 0) {
+                container.innerHTML = '<p>No SM data available</p>';
+                return;
+            }
+
+            let html = '<div class="table-container"><table><thead><tr>';
+            const headers = Object.keys(data[0]);
+            headers.forEach(header => {
+                html += `<th>${header}</th>`;
+            });
+            html += '</tr></thead><tbody>';
+
+            data.forEach(row => {
+                html += '<tr>';
+                headers.forEach(header => {
+                    let value = row[header];
+                    if (typeof value === 'number' && (header === 'Incentive' || header === 'Total ANP')) {
+                        value = '$' + value.toLocaleString();
+                    }
+                    html += `<td>${value || ''}</td>`;
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div>';
+            container.innerHTML = html;
+        }
+
+        function displayHOASummary() {
+            const data = reportData['HOA Summary'] || [];
+            const container = document.getElementById('hoa-content');
+            
+            if (data.length === 0) {
+                container.innerHTML = '<p>No HOA data available</p>';
+                return;
+            }
+
+            let html = '<div class="table-container"><table><thead><tr>';
+            const headers = Object.keys(data[0]);
+            headers.forEach(header => {
+                html += `<th>${header}</th>`;
+            });
+            html += '</tr></thead><tbody>';
+
+            data.forEach(row => {
+                html += '<tr>';
+                headers.forEach(header => {
+                    let value = row[header];
+                    if (typeof value === 'number' && header === 'Total ANP') {
+                        value = '$' + value.toLocaleString();
+                    }
+                    html += `<td>${value || ''}</td>`;
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div>';
+            container.innerHTML = html;
+        }
+    </script>
+</body>
+</html>
