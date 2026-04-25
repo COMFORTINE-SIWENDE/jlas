@@ -69,18 +69,17 @@ class ReportGenerator:
                 'SM': ai.sm,
                 'HOA': ai.hoa,
                 'NOP': ai.nop,
-                'ANP': ai.anp,
-                'Base Incentive': ai.base_incentive,
-                'Leadership Bonus': ai.leadership_bonus,
-                'Total Incentive': ai.total_incentive,
-                'Persistency Status': ai.persistency_status,
+                'ANP (KES)': ai.anp,
+                'Base Incentive (KES)': ai.base_incentive,
+                'Leadership Bonus (KES)': ai.leadership_bonus,
+                'Total Incentive (KES)': ai.total_incentive,
                 'Remarks': ai.remarks
             }
             for ai in data
         ])
         
         # Sort by Total Incentive descending
-        df = df.sort_values('Total Incentive', ascending=False)
+        df = df.sort_values('Total Incentive (KES)', ascending=False)
         
         # Write to sheet
         for r_idx, row in enumerate(dataframe_to_rows(df, index=False, header=True), 1):
@@ -121,7 +120,7 @@ class ReportGenerator:
         ws.cell(row=row, column=1, value="Unit Leaders").font = Font(bold=True, size=12)
         row += 1
         
-        headers = ['Agent Code', 'SM', 'Bonus Amount']
+        headers = ['Agent Code', 'SM', 'Bonus Amount (KES)']
         for c_idx, header in enumerate(headers, 1):
             cell = ws.cell(row=row, column=c_idx, value=header)
             cell.font = Font(bold=True)
@@ -140,7 +139,7 @@ class ReportGenerator:
         ws.cell(row=row, column=1, value="Branch Leaders").font = Font(bold=True, size=12)
         row += 1
         
-        headers = ['Agent Code', 'HOA', 'Bonus Amount']
+        headers = ['Agent Code', 'HOA', 'Bonus Amount (KES)']
         for c_idx, header in enumerate(headers, 1):
             cell = ws.cell(row=row, column=c_idx, value=header)
             cell.font = Font(bold=True)
@@ -159,7 +158,7 @@ class ReportGenerator:
         ws.cell(row=row, column=1, value="National Leader").font = Font(bold=True, size=12)
         row += 1
         
-        headers = ['Agent Code', 'Bonus Amount']
+        headers = ['Agent Code', 'Bonus Amount (KES)']
         for c_idx, header in enumerate(headers, 1):
             cell = ws.cell(row=row, column=c_idx, value=header)
             cell.font = Font(bold=True)
@@ -197,15 +196,15 @@ class ReportGenerator:
             {
                 'SM Code': si.sm_code,
                 'Total NOP': si.total_nop,
-                'Total ANP': si.total_anp,
+                'Total ANP (KES)': si.total_anp,
                 'Tier': si.tier if si.tier else 'None',
-                'Incentive': si.incentive
+                'Incentive (KES)': si.incentive
             }
             for si in data
         ])
         
         # Sort by Incentive descending
-        df = df.sort_values('Incentive', ascending=False)
+        df = df.sort_values('Incentive (KES)', ascending=False)
         
         # Write to sheet
         for r_idx, row in enumerate(dataframe_to_rows(df, index=False, header=True), 1):
@@ -245,13 +244,13 @@ class ReportGenerator:
             {
                 'HOA Code': hm.hoa_code,
                 'Total NOP': hm.total_nop,
-                'Total ANP': hm.total_anp
+                'Total ANP (KES)': hm.total_anp
             }
             for hm in data
         ])
         
         # Sort by Total ANP descending
-        df = df.sort_values('Total ANP', ascending=False)
+        df = df.sort_values('Total ANP (KES)', ascending=False)
         
         # Write to sheet
         for r_idx, row in enumerate(dataframe_to_rows(df, index=False, header=True), 1):

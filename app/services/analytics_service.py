@@ -176,7 +176,8 @@ class AnalyticsService:
             HTTPException: For validation or processing errors
         """
         try:
-            logger.info(f"Processing monthly analytics: month={month}, start={start_date}, end={end_date}")
+            logger.info(f"=== MONTHLY ANALYTICS CALLED === month={month}, start={start_date}, end={end_date}")
+            print(f"=== MONTHLY ANALYTICS CALLED === month={month}, start={start_date}, end={end_date}")
             
             # Step 1: Parse Excel
             df = self.parser.parse_excel(file)
@@ -192,6 +193,24 @@ class AnalyticsService:
             
             # Step 3-6: Same as weekly analytics
             agent_metrics = self.aggregator.aggregate_agent_metrics(filtered_df)
+            
+            # MONTHLY REQUIREMENT: Filter agents with NOP >= 2
+            logger.info(f"Before NOP filter: {len(agent_metrics)} agents")
+            agents_before = len(agent_metrics)
+            agents_with_nop_1 = [am for am in agent_metrics if am.nop == 1]
+            logger.info(f"Agents with NOP=1 before filter: {len(agents_with_nop_1)}")
+            for am in agents_with_nop_1[:5]:  # Log first 5
+                logger.info(f"  Agent {am.agent_code}: NOP={am.nop}, ANP={am.anp}")
+            
+            agent_metrics = [am for am in agent_metrics if am.nop >= 2]
+            print(f"=== FILTERED TO {len(agent_metrics)} AGENTS WITH NOP >= 2 ===")
+            logger.info(f"After filtering NOP >= 2: {len(agent_metrics)} agents remain (removed {agents_before - len(agent_metrics)} agents)")
+            
+            # Filter raw data to only include agents that passed NOP >= 2 filter
+            qualified_agent_codes = {am.agent_code for am in agent_metrics}
+            filtered_df = filtered_df[filtered_df['Agent Code'].isin(qualified_agent_codes)]
+            logger.info(f"Filtered raw data to {len(filtered_df)} records for qualified agents")
+            
             sm_metrics = self.aggregator.aggregate_sm_metrics(agent_metrics)
             hoa_metrics = self.aggregator.aggregate_hoa_metrics(agent_metrics)
             
@@ -240,7 +259,7 @@ class AnalyticsService:
                 for sm in sm_metrics
             ]
             
-            leadership_board = self._build_leadership_board(agent_metrics, leadership_bonuses)
+            leadership_board = self._build_leadership_board(agent_metrics, leadership_info)
             
             report = self.report_generator.generate_excel_report(
                 agent_incentives=agent_incentives,

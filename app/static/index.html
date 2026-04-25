@@ -393,6 +393,16 @@
                 </div>
 
                 <div class="input-group">
+                    <label for="analysisType">
+                        <i class="fas fa-chart-bar"></i> Analysis Type
+                    </label>
+                    <select id="analysisType" style="width: 100%; padding: 12px; border: 2px solid #e2e8f0; border-radius: 6px; font-size: 0.95em;">
+                        <option value="weekly">Weekly (All Agents)</option>
+                        <option value="monthly">Monthly (NOP ≥ 2 only)</option>
+                    </select>
+                </div>
+
+                <div class="input-group">
                     <label for="startDate">
                         <i class="fas fa-calendar-alt"></i> Start Date
                     </label>
@@ -526,6 +536,7 @@
 
             const startDate = document.getElementById('startDate').value;
             const endDate = document.getElementById('endDate').value;
+            const analysisType = document.getElementById('analysisType').value;
 
             if (!startDate || !endDate) {
                 showError('Please select both start and end dates');
@@ -544,7 +555,8 @@
                 formData.append('start_date', startDate);
                 formData.append('end_date', endDate);
 
-                const response = await fetch('/analyze/weekly', {
+                const endpoint = analysisType === 'monthly' ? '/analyze/monthly' : '/analyze/weekly';
+                const response = await fetch(endpoint, {
                     method: 'POST',
                     body: formData
                 });
@@ -608,10 +620,10 @@
             const smData = reportData['SM Summary'] || [];
             const hoaData = reportData['HOA Summary'] || [];
             
-            const totalAgentIncentives = agentData.reduce((sum, row) => sum + (row['Total Incentive'] || 0), 0);
-            const totalSMIncentives = smData.reduce((sum, row) => sum + (row['Incentive'] || 0), 0);
+            const totalAgentIncentives = agentData.reduce((sum, row) => sum + (row['Total Incentive (KES)'] || 0), 0);
+            const totalSMIncentives = smData.reduce((sum, row) => sum + (row['Incentive (KES)'] || 0), 0);
             const totalNOP = hoaData.reduce((sum, row) => sum + (row['Total NOP'] || 0), 0);
-            const totalANP = hoaData.reduce((sum, row) => sum + (row['Total ANP'] || 0), 0);
+            const totalANP = hoaData.reduce((sum, row) => sum + (row['Total ANP (KES)'] || 0), 0);
 
             statsGrid.innerHTML = `
                 <div class="stat-card">
@@ -620,11 +632,11 @@
                 </div>
                 <div class="stat-card">
                     <div class="label">Agent Incentives</div>
-                    <div class="value">$${totalAgentIncentives.toLocaleString()}</div>
+                    <div class="value">KES ${totalAgentIncentives.toLocaleString()}</div>
                 </div>
                 <div class="stat-card">
                     <div class="label">SM Incentives</div>
-                    <div class="value">$${totalSMIncentives.toLocaleString()}</div>
+                    <div class="value">KES ${totalSMIncentives.toLocaleString()}</div>
                 </div>
                 <div class="stat-card">
                     <div class="label">Total NOP</div>
@@ -632,7 +644,7 @@
                 </div>
                 <div class="stat-card">
                     <div class="label">Total ANP</div>
-                    <div class="value">$${totalANP.toLocaleString()}</div>
+                    <div class="value">KES ${totalANP.toLocaleString()}</div>
                 </div>
             `;
         }
@@ -657,10 +669,8 @@
                 html += '<tr>';
                 headers.forEach(header => {
                     let value = row[header];
-                    if (typeof value === 'number' && header.includes('Incentive')) {
-                        value = '$' + value.toLocaleString();
-                    } else if (typeof value === 'number' && header === 'ANP') {
-                        value = '$' + value.toLocaleString();
+                    if (typeof value === 'number' && (header.includes('Incentive') || header.includes('KES'))) {
+                        value = 'KES ' + value.toLocaleString();
                     }
                     html += `<td>${value || ''}</td>`;
                 });
@@ -694,8 +704,8 @@
                 html += '<tr>';
                 headers.forEach(header => {
                     let value = row[header];
-                    if (typeof value === 'number' && header.includes('Bonus')) {
-                        value = '$' + value.toLocaleString();
+                    if (typeof value === 'number' && (header.includes('Bonus') || header.includes('KES'))) {
+                        value = 'KES ' + value.toLocaleString();
                     }
                     html += `<td>${value || ''}</td>`;
                 });
@@ -726,8 +736,8 @@
                 html += '<tr>';
                 headers.forEach(header => {
                     let value = row[header];
-                    if (typeof value === 'number' && (header === 'Incentive' || header === 'Total ANP')) {
-                        value = '$' + value.toLocaleString();
+                    if (typeof value === 'number' && (header.includes('Incentive') || header.includes('ANP') || header.includes('KES'))) {
+                        value = 'KES ' + value.toLocaleString();
                     }
                     html += `<td>${value || ''}</td>`;
                 });
@@ -758,8 +768,8 @@
                 html += '<tr>';
                 headers.forEach(header => {
                     let value = row[header];
-                    if (typeof value === 'number' && header === 'Total ANP') {
-                        value = '$' + value.toLocaleString();
+                    if (typeof value === 'number' && (header.includes('ANP') || header.includes('KES'))) {
+                        value = 'KES ' + value.toLocaleString();
                     }
                     html += `<td>${value || ''}</td>`;
                 });
