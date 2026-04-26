@@ -309,3 +309,77 @@ class ReportGenerator:
                     pass
             adjusted_width = min(max_length + 2, 50)
             ws.column_dimensions[column_letter].width = adjusted_width
+
+    def create_weekly_awards_sheet(self, wb: Workbook, data: List[dict]):
+        """Create Weekly Awards sheet with product type breakdown."""
+        ws = wb.create_sheet("Weekly Awards", 0)
+        _INTERNAL = {"total_award", "agent_code", "product_type"}
+        self._write_dict_rows(ws, data, exclude_keys=_INTERNAL, header_color="4472C4")
+
+    def create_monthly_awards_sheet(self, wb: Workbook, data: List[dict]):
+        """Create Monthly Awards sheet with award category breakdown."""
+        ws = wb.create_sheet("Monthly Awards", 1)
+        _INTERNAL = {"total_award", "agent_code", "product_type"}
+        self._write_dict_rows(ws, data, exclude_keys=_INTERNAL, header_color="70AD47")
+
+    def create_product_type_breakdown_sheet(self, wb: Workbook, data: List[dict]):
+        """Create Product Type Breakdown sheet with summary statistics."""
+        ws = wb.create_sheet("Product Breakdown")
+        df = pd.DataFrame(data)
+        if "product_type" in df.columns and "total_award" in df.columns:
+            summary = (
+                df.groupby("product_type")
+                .agg(
+                    Agent_Count=("agent_code", "count"),
+                    Total_Awards=("total_award", "sum"),
+                    Avg_Award=("total_award", "mean"),
+                    Max_Award=("total_award", "max"),
+                )
+                .round(2)
+                .reset_index()
+            )
+            summary.columns = ["Product Type", "Agent Count", "Total Awards (KES)", "Avg Award (KES)", "Max Award (KES)"]
+            self._write_dataframe(ws, summary, header_color="FFC000")
+
+    def _write_dict_rows(
+        self,
+        ws,
+        data: List[dict],
+        exclude_keys: set = None,
+        header_color: str = "CCCCCC",
+    ):
+        """Write a list of dicts to a worksheet, skipping internal keys."""
+        if not data:
+            return
+        exclude_keys = exclude_keys or set()
+        # Determine ordered headers (preserve insertion order, skip internals)
+        headers = [k for k in data[0].keys() if k not in exclude_keys]
+        # Sort by total_award descending if present
+        rows = sorted(data, key=lambda r: r.get("total_award", 0), reverse=True)
+
+        for c_idx, header in enumerate(headers, 1):
+            cell = ws.cell(row=1, column=c_idx, value=header)
+            cell.font = Font(bold=True, size=11, color="FFFFFF")
+            cell.fill = PatternFill(start_color=header_color, end_color=header_color, fill_type="solid")
+
+        for r_idx, row in enumerate(rows, 2):
+            for c_idx, key in enumerate(headers, 1):
+                ws.cell(row=r_idx, column=c_idx, value=row.get(key))
+
+        self._auto_width(ws)
+
+    def _write_dataframe(self, ws, df: pd.DataFrame, header_color: str = "CCCCCC"):
+        """Write a DataFrame to a worksheet."""
+        for c_idx, col in enumerate(df.columns, 1):
+            cell = ws.cell(row=1, column=c_idx, value=col)
+            cell.font = Font(bold=True, size=11, color="FFFFFF")
+            cell.fill = PatternFill(start_color=header_color, end_color=header_color, fill_type="solid")
+        for r_idx, row in enumerate(dataframe_to_rows(df, index=False, header=False), 2):
+            for c_idx, value in enumerate(row, 1):
+                ws.cell(row=r_idx, column=c_idx, value=value)
+        self._auto_width(ws)
+
+    def _auto_width(self, ws):
+        for column in ws.columns:
+            max_length = max((len(str(cell.value or "")) for cell in column), default=0)
+            ws.column_dimensions[column[0].column_letter].width = min(max_length + 2, 50)

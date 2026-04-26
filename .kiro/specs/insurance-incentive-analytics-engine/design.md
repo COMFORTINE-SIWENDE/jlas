@@ -1009,3 +1009,688 @@ And exactly one tier SHALL be assigned (or none if no criteria met).
 
 **Validates: Requirements 9.3**
 
+
+## Enhanced Input Data Model
+
+### New Input Columns
+
+The system now requires additional columns in the Input_Excel to support product-type-specific awards and vintage-based eligibility:
+
+**New Required Columns**:
+- `vintage` (float): Agent tenure in years
+- `product_type` (string): One of {Conventional, Faida, Faida SP, Risk}
+- `ANP_growth` (float): Percentage growth in ANP from previous period
+- `GWP` (float): Gross Written Premium (for Faida SP calculations)
+- `frequency` (string): One of {annual, single, regular}
+
+### Enhanced Data Models
+
+```python
+class EnhancedPolicyRecord(BaseModel):
+    """Extended policy record with product and vintage information"""
+    date: date
+    v_policy_no: str
+    total_annual_prem: float
+    agent_code: str
+    sm: str
+    hoa: str
+    persist_2025: float
+    persist_2026: float
+    vintage: float  # Years
+    product_type: str  # Conventional, Faida, Faida SP, Risk
+    anp_growth: float  # Percentage
+    gwp: float  # Gross Written Premium
+    frequency: str  # annual, single, regular
+
+class EnhancedAgentMetrics(BaseModel):
+    """Agent metrics with product type breakdown"""
+    agent_code: str
+    sm: str
+    hoa: str
+    vintage: float
+    nop: int
+    anp: float
+    anp_growth: float
+    gwp: float
+    persist_2025: float
+    persist_2026: float
+    product_type: str
+    frequency: str
+
+class PersistencyThresholds(BaseModel):
+    """Customizable persistency thresholds"""
+    threshold_2025: float = Field(default=70, ge=0, le=100)
+    threshold_2026: float = Field(default=80, ge=0, le=100)
+```
+
+## Weekly Agent Awards Calculation
+
+### Weekly Award Rules (No Vintage Check)
+
+The system calculates weekly awards based on ANP tiers without vintage restrictions. Weeks are calculated from week 1 starting 2025-12-29.
+
+**Weekly Award Tiers**:
+- ANP < 60,000: KSH 500/week, max 5,000/week
+- ANP 60,000-119,999: KSH 750/week, max 7,500/week
+- ANP ≥ 120,000: KSH 1,000/week, max 10,000/week
+
+**Weekly Leadership Bonuses**:
+- Unit Leader (min 2 NOPS, ANP ≥ 120k): +1,000 KSH
+- Branch Leader (min 2 NOPS, ANP ≥ 240k): +2,000 KSH
+- National Leader (min 2 NOPS, ANP ≥ 360k): +3,000 KSH
+
+### Weekly Award Calculation Algorithm
+
+```python
+def calculate_weekly_award(anp: float) -> float:
+    """Calculate base weekly award based on ANP tier"""
+    if anp < 60000:
+        return min(500, 5000)  # Single award per week
+    elif anp < 120000:
+        return min(750, 7500)
+    else:
+        return min(1000, 10000)
+
+def calculate_weekly_leadership_bonus(
+    agents: List[EnhancedAgentMetrics],
+    sm: str,
+    hoa: str
+) -> Dict[str, float]:
+    """Calculate weekly leadership bonuses"""
+    bonuses = defaultdict(float)
+    
+    # Unit Leaders
+    unit_agents = [a for a in agents if a.sm == sm]
+    eligible = [a for a in unit_agents if a.nop >= 2 and a.anp >= 120000]
+    if eligible:
+        leader = rank_agents(eligible)[0]
+        bonuses[leader.agent_code] += 1000
+    
+    # Branch Leaders
+    branch_agents = [a for a in agents if a.hoa == hoa]
+    eligible = [a for a in branch_agents if a.nop >= 2 and a.anp >= 240000]
+    if eligible:
+        leader = rank_agents(eligible)[0]
+        bonuses[leader.agent_code] += 2000
+    
+    # National Leaders
+    eligible = [a for a in agents if a.nop >= 2 and a.anp >= 360000]
+    if eligible:
+        leader = rank_agents(eligible)[0]
+        bonuses[leader.agent_code] += 3000
+    
+    return bonuses
+```
+
+## Monthly Agent Awards Calculation
+
+### Monthly Award Categories
+
+The system calculates monthly awards across five categories:
+1. **NOPS Category**: Awards based on number of policies (product-type specific)
+2. **ANP Category**: Awards based on annual premium (product-type specific)
+3. **Growth Category**: Awards based on ANP growth percentage
+4. **Leadership Bonuses**: Unit, Branch, and National leaders
+5. **Top Achievers Club**: Recognition for exceptional performers
+
+### NOPS Category Awards
+
+#### Conventional Product
+
+```python
+def calculate_nops_award_conventional(nop: int, vintage: float) -> float:
+    """Calculate NOPS award for Conventional product"""
+    if vintage < 1:  # New agent
+        if nop >= 4:
+            return 2000
+        elif nop >= 2:
+            return 1000
+    else:  # Established agent
+        if nop >= 5:
+            return 3000
+    return 0
+
+def calculate_nops_leadership_conventional(
+    agents: List[EnhancedAgentMetrics],
+    sm: str,
+    hoa: str
+) -> Dict[str, float]:
+    """Calculate NOPS leadership bonuses for Conventional"""
+    bonuses = defaultdict(float)
+    
+    # Unit Leader: min 4 NOPS, min 200k ANP
+    unit_agents = [a for a in agents if a.sm == sm and a.product_type == "Conventional"]
+    eligible = [a for a in unit_agents if a.nop >= 4 and a.anp >= 200000]
+    if eligible:
+        leader = rank_agents(eligible)[0]
+        bonuses[leader.agent_code] += 1000
+    
+    # Branch Leader: min 5 NOPS, min 250k ANP
+    branch_agents = [a for a in agents if a.hoa == hoa and a.product_type == "Conventional"]
+    eligible = [a for a in branch_agents if a.nop >= 5 and a.anp >= 250000]
+    if eligible:
+        leader = rank_agents(eligible)[0]
+        bonuses[leader.agent_code] += 2000
+    
+    # National Leader: min 6 NOPS, min 300k ANP
+    eligible = [a for a in agents if a.product_type == "Conventional" and a.nop >= 6 and a.anp >= 300000]
+    if eligible:
+        leader = rank_agents(eligible)[0]
+        bonuses[leader.agent_code] += 3000
+    
+    return bonuses
+```
+
+#### Faida & Faida SP Products
+
+```python
+def calculate_nops_award_faida(nop: int, vintage: float, product_type: str) -> float:
+    """Calculate NOPS award for Faida/Faida SP products"""
+    if product_type not in ["Faida", "Faida SP"]:
+        return 0
+    
+    if vintage < 1:  # New agent
+        if nop >= 4:
+            return 1000
+        elif nop >= 2:
+            return 500
+    else:  # Established agent
+        if nop >= 5:
+            return 1500
+    return 0
+```
+
+#### Risk Product
+
+```python
+def calculate_nops_award_risk(nop: int) -> float:
+    """Calculate NOPS award for Risk product (no vintage check)"""
+    if nop >= 5:
+        return 1500
+    elif nop >= 4:
+        return 1000
+    return 0
+```
+
+### ANP Category Awards
+
+#### Conventional Product
+
+```python
+def calculate_anp_award_conventional(
+    anp: float,
+    anp_growth: float,
+    vintage: float,
+    frequency: str
+) -> float:
+    """Calculate ANP award for Conventional product"""
+    # Vintage < 1 year, ANP 100k-199k
+    if vintage < 1 and 100000 <= anp < 200000:
+        return 1000
+    
+    # Growth-based awards (require 20% growth)
+    if anp_growth >= 20:
+        if 200000 <= anp < 300000:
+            return 2000
+        elif 300000 <= anp < 400000:
+            return 3000
+        elif 400000 <= anp < 600000:
+            return 4000
+        elif 600000 <= anp < 1000000:
+            return 6000
+        elif anp >= 1000000:
+            return 8000
+    
+    # Frequency-based awards (annual or single)
+    if frequency in ["annual", "single"]:
+        return anp * 0.01  # 1% of ANP
+    
+    return 0
+```
+
+#### Faida Product
+
+```python
+def calculate_anp_award_faida(
+    anp: float,
+    anp_growth: float,
+    vintage: float
+) -> float:
+    """Calculate ANP award for Faida product"""
+    # Vintage < 1 year, ANP 100k-199k
+    if vintage < 1 and 100000 <= anp < 200000:
+        return 500
+    
+    # Growth-based awards (require 20% growth)
+    if anp_growth >= 20:
+        if 200000 <= anp < 300000:
+            return 1000
+        elif 300000 <= anp < 400000:
+            return 1500
+        elif 400000 <= anp < 600000:
+            return 2000
+        elif 600000 <= anp < 1000000:
+            return 3000
+        elif anp >= 1000000:
+            return 4000
+    
+    return 0
+```
+
+#### Faida SP Product
+
+```python
+def calculate_anp_award_faida_sp(anp: float, gwp: float) -> float:
+    """Calculate ANP award for Faida SP product"""
+    if anp < 1000000:
+        return anp * 0.01  # 1% of ANP
+    else:
+        return gwp * 0.01  # 1% of GWP
+```
+
+#### Risk Product
+
+```python
+def calculate_anp_award_risk(anp: float) -> float:
+    """Calculate ANP award for Risk product"""
+    if 10000 <= anp < 30000:
+        return 500
+    elif 30000 <= anp < 60000:
+        return 1000
+    elif 60000 <= anp < 100000:
+        return 1500
+    elif anp >= 100000:
+        return 2000
+    return 0
+```
+
+### Growth Category Awards
+
+```python
+def calculate_growth_award(anp_growth: float) -> float:
+    """Calculate award based on ANP growth percentage"""
+    if 500 <= anp_growth:
+        return 6000
+    elif 400 <= anp_growth < 500:
+        return 5000
+    elif 300 <= anp_growth < 400:
+        return 4000
+    elif 200 <= anp_growth < 300:
+        return 3000
+    elif 100 <= anp_growth < 200:
+        return 2000
+    return 0
+```
+
+### Top Achievers Club Awards
+
+```python
+def calculate_top_achievers_award(nop: int, anp: float) -> float:
+    """Calculate Top Achievers Club award"""
+    if nop >= 5 or anp >= 300000:
+        return 1000
+    return 0
+```
+
+## Persistency Validation
+
+### Customizable Persistency Thresholds
+
+The system now supports customizable persistency thresholds via API parameters:
+
+```python
+def validate_persistency(
+    persist_2025: float,
+    persist_2026: float,
+    thresholds: PersistencyThresholds
+) -> tuple[str, str]:
+    """
+    Validate persistency against customizable thresholds.
+    
+    Returns:
+        (status, remarks) tuple
+    """
+    if persist_2025 >= thresholds.threshold_2025 and persist_2026 >= thresholds.threshold_2026:
+        return ("OK", "")
+    else:
+        return ("Check", "Qualified wst persistency")
+```
+
+**Default Thresholds**:
+- 2025: ≥ 70%
+- 2026: ≥ 80%
+
+**Customization**:
+- Users can override defaults via API parameters: `persistency_threshold_2025` and `persistency_threshold_2026`
+- Both conditions must be met for agent to pass persistency check
+- Persistency status does NOT reduce award amounts (informational only)
+
+## Enhanced Report Generation
+
+### Multi-Sheet Output Structure
+
+The system now generates separate sheets for weekly and monthly awards with product type breakdown:
+
+**Weekly Awards Sheet**:
+- Columns: Agent Code, SM, HOA, Product Type, Vintage, NOP, ANP, Weekly Award, Leadership Bonus, Total Award, Persistency Status, Remarks
+- Sorted by Total Award descending
+- Includes all agents with weekly awards
+
+**Monthly Awards Sheet**:
+- Columns: Agent Code, SM, HOA, Product Type, Vintage, NOP, ANP, ANP Growth, NOPS Award, ANP Award, Growth Award, Leadership Bonus, Top Achievers Award, Total Award, Persistency Status, Remarks
+- Sorted by Total Award descending
+- Includes award category breakdown
+
+**Product Type Breakdown Sheet**:
+- Separate sections for each product type (Conventional, Faida, Faida SP, Risk)
+- Summary statistics per product type
+- Award distribution by category
+
+**Leadership Board Sheet**:
+- Unit Leaders (by SM)
+- Branch Leaders (by HOA)
+- National Leaders
+- Columns: Agent Code, SM/HOA, Product Type, NOP, ANP, Award Amount
+
+**Raw Aggregation Sheet**:
+- All filtered records with computed fields
+- Debug-level detail for verification
+
+### Report Generator Implementation
+
+```python
+class EnhancedReportGenerator:
+    def generate_weekly_awards_sheet(
+        self,
+        wb: Workbook,
+        agent_awards: List[AgentWeeklyAward]
+    ):
+        """Generate weekly awards sheet with product type breakdown"""
+        ws = wb.create_sheet("Weekly Awards")
+        
+        headers = [
+            "Agent Code", "SM", "HOA", "Product Type", "Vintage",
+            "NOP", "ANP", "Weekly Award", "Leadership Bonus",
+            "Total Award", "Persistency Status", "Remarks"
+        ]
+        ws.append(headers)
+        
+        # Format headers
+        for cell in ws[1]:
+            cell.font = Font(bold=True)
+        
+        # Add data rows sorted by Total Award descending
+        for award in sorted(agent_awards, key=lambda x: x.total_award, reverse=True):
+            ws.append([
+                award.agent_code,
+                award.sm,
+                award.hoa,
+                award.product_type,
+                award.vintage,
+                award.nop,
+                award.anp,
+                award.weekly_award,
+                award.leadership_bonus,
+                award.total_award,
+                award.persistency_status,
+                award.remarks
+            ])
+        
+        # Format currency columns
+        for row in ws.iter_rows(min_row=2, max_row=ws.max_row, min_col=8, max_col=10):
+            for cell in row:
+                cell.number_format = 'KSH #,##0'
+    
+    def generate_monthly_awards_sheet(
+        self,
+        wb: Workbook,
+        agent_awards: List[AgentMonthlyAward]
+    ):
+        """Generate monthly awards sheet with category breakdown"""
+        ws = wb.create_sheet("Monthly Awards")
+        
+        headers = [
+            "Agent Code", "SM", "HOA", "Product Type", "Vintage",
+            "NOP", "ANP", "ANP Growth %", "NOPS Award", "ANP Award",
+            "Growth Award", "Leadership Bonus", "Top Achievers Award",
+            "Total Award", "Persistency Status", "Remarks"
+        ]
+        ws.append(headers)
+        
+        # Format headers
+        for cell in ws[1]:
+            cell.font = Font(bold=True)
+        
+        # Add data rows sorted by Total Award descending
+        for award in sorted(agent_awards, key=lambda x: x.total_award, reverse=True):
+            ws.append([
+                award.agent_code,
+                award.sm,
+                award.hoa,
+                award.product_type,
+                award.vintage,
+                award.nop,
+                award.anp,
+                award.anp_growth,
+                award.nops_award,
+                award.anp_award,
+                award.growth_award,
+                award.leadership_bonus,
+                award.top_achievers_award,
+                award.total_award,
+                award.persistency_status,
+                award.remarks
+            ])
+        
+        # Format currency columns
+        for row in ws.iter_rows(min_row=2, max_row=ws.max_row, min_col=9, max_col=14):
+            for cell in row:
+                cell.number_format = 'KSH #,##0'
+```
+
+## Enhanced API Endpoints
+
+### Updated Request Models
+
+```python
+class EnhancedWeeklyAnalyticsRequest(BaseModel):
+    start_date: date
+    end_date: date
+    persistency_threshold_2025: Optional[float] = Field(default=70, ge=0, le=100)
+    persistency_threshold_2026: Optional[float] = Field(default=80, ge=0, le=100)
+
+class EnhancedMonthlyAnalyticsRequest(BaseModel):
+    month: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}$")
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+    persistency_threshold_2025: Optional[float] = Field(default=70, ge=0, le=100)
+    persistency_threshold_2026: Optional[float] = Field(default=80, ge=0, le=100)
+    
+    @validator('*')
+    def validate_date_params(cls, v, values):
+        """Ensure exactly one of (month) OR (start_date AND end_date)"""
+        month = values.get('month')
+        start = values.get('start_date')
+        end = values.get('end_date')
+        
+        if month and (start or end):
+            raise ValueError("Provide either 'month' OR 'start_date' and 'end_date', not both")
+        if not month and not (start and end):
+            raise ValueError("Must provide either 'month' OR both 'start_date' and 'end_date'")
+        
+        return v
+```
+
+### Enhanced Analytics Service
+
+```python
+class EnhancedAnalyticsService:
+    def process_weekly_analytics(
+        self,
+        file: UploadFile,
+        start_date: date,
+        end_date: date,
+        persistency_thresholds: PersistencyThresholds
+    ) -> BytesIO:
+        """
+        Process weekly analytics with enhanced award calculations.
+        
+        Pipeline:
+        1. Parse Excel with new columns
+        2. Filter by date range
+        3. Aggregate agent metrics by product type
+        4. Calculate weekly awards (no vintage check)
+        5. Calculate weekly leadership bonuses
+        6. Validate persistency
+        7. Generate multi-sheet report
+        """
+        pass
+    
+    def process_monthly_analytics(
+        self,
+        file: UploadFile,
+        start_date: date,
+        end_date: date,
+        persistency_thresholds: PersistencyThresholds
+    ) -> BytesIO:
+        """
+        Process monthly analytics with enhanced award calculations.
+        
+        Pipeline:
+        1. Parse Excel with new columns
+        2. Filter by date range
+        3. Aggregate agent metrics by product type
+        4. Calculate NOPS category awards (product-type specific)
+        5. Calculate ANP category awards (product-type specific)
+        6. Calculate growth category awards
+        7. Calculate leadership bonuses
+        8. Calculate Top Achievers Club awards
+        9. Validate persistency
+        10. Generate multi-sheet report with category breakdown
+        """
+        pass
+```
+
+## New Correctness Properties
+
+### Property 31: Product Type Validation
+
+*For any* DataFrame with product_type column, the parser SHALL validate that all values are one of {Conventional, Faida, Faida SP, Risk}.
+
+**Validates: Requirements 16.3**
+
+### Property 32: Vintage Conversion Consistency
+
+*For any* numeric or null value in vintage column, the parser SHALL convert numeric values to float and treat null values as 0.0.
+
+**Validates: Requirements 16.2**
+
+### Property 33: ANP Growth Conversion Consistency
+
+*For any* numeric or null value in ANP_growth column, the parser SHALL convert numeric values to float and treat null values as 0.0.
+
+**Validates: Requirements 16.4**
+
+### Property 34: Frequency Validation
+
+*For any* string in frequency column, the parser SHALL validate that values are one of {annual, single, regular}.
+
+**Validates: Requirements 16.6**
+
+### Property 35: Weekly Award Tier Calculation
+
+*For any* agent with ANP value, the weekly award SHALL be calculated as:
+- If ANP < 60,000: 500 KSH (max 5,000/week)
+- If 60,000 ≤ ANP < 120,000: 750 KSH (max 7,500/week)
+- If ANP ≥ 120,000: 1,000 KSH (max 10,000/week)
+
+And exactly one tier SHALL apply.
+
+**Validates: Requirements 17.2, 17.3, 17.4**
+
+### Property 36: Weekly Leadership Bonus Accumulation
+
+*For any* population of agents:
+- Agents meeting Unit criteria (NOP ≥ 2, ANP ≥ 120k) SHALL receive +1,000 bonus
+- Agents meeting Branch criteria (NOP ≥ 2, ANP ≥ 240k) SHALL receive +2,000 bonus
+- Agents meeting National criteria (NOP ≥ 2, ANP ≥ 360k) SHALL receive +3,000 bonus
+- Agents qualifying at multiple levels SHALL accumulate all bonuses
+
+**Validates: Requirements 18.1, 18.2, 18.3, 18.5**
+
+### Property 37: NOPS Award Product Type Specificity
+
+*For any* agent with product_type and NOPS values:
+- Conventional product awards SHALL follow Conventional tier rules
+- Faida/Faida SP product awards SHALL follow Faida tier rules
+- Risk product awards SHALL follow Risk tier rules
+- No agent SHALL receive awards from multiple product type rules
+
+**Validates: Requirements 19.1, 20.1, 21.1**
+
+### Property 38: ANP Award Product Type Specificity
+
+*For any* agent with product_type and ANP values:
+- Conventional product awards SHALL follow Conventional ANP rules
+- Faida product awards SHALL follow Faida ANP rules
+- Faida SP product awards SHALL follow Faida SP ANP rules
+- Risk product awards SHALL follow Risk ANP rules
+- No agent SHALL receive awards from multiple product type rules
+
+**Validates: Requirements 22.1, 23.1, 24.1, 25.1**
+
+### Property 39: Growth Award Tier Calculation
+
+*For any* agent with ANP_Growth value, the growth award SHALL be calculated as:
+- If 100% ≤ growth < 200%: 2,000 KSH
+- If 200% ≤ growth < 300%: 3,000 KSH
+- If 300% ≤ growth < 400%: 4,000 KSH
+- If 400% ≤ growth < 500%: 5,000 KSH
+- If growth ≥ 500%: 6,000 KSH
+
+And exactly one tier SHALL apply.
+
+**Validates: Requirements 26.1, 26.2, 26.3, 26.4, 26.5**
+
+### Property 40: Top Achievers Club Eligibility
+
+*For any* agent with NOPS ≥ 5 OR ANP ≥ 300,000, the agent SHALL receive 1,000 KSH Top Achievers Club award in addition to other category awards.
+
+**Validates: Requirements 27.1, 27.2**
+
+### Property 41: Customizable Persistency Threshold Application
+
+*For any* agent with persistency values and customizable thresholds:
+- The agent SHALL pass persistency check IF persist_2025 ≥ threshold_2025 AND persist_2026 ≥ threshold_2026
+- The agent SHALL fail persistency check IF either condition is not met
+- Award amounts SHALL NOT be reduced based on persistency status
+- Remarks SHALL include "Qualified wst persistency" when persistency check fails
+
+**Validates: Requirements 28.1, 28.2, 28.3, 28.5, 28.6**
+
+### Property 42: Persistency Threshold Customization
+
+*For any* API request with persistency_threshold parameters:
+- The system SHALL use provided thresholds instead of defaults
+- The system SHALL use default thresholds (70%, 80%) when parameters are not provided
+- Invalid threshold values (not between 0-100) SHALL result in error response
+
+**Validates: Requirements 30.1, 30.2, 30.3, 30.4**
+
+### Property 43: Award Category Separation
+
+*For any* monthly awards report:
+- NOPS awards, ANP awards, Growth awards, Leadership bonuses, and Top Achievers awards SHALL be calculated independently
+- An agent SHALL be able to receive awards from multiple categories simultaneously
+- Total award SHALL equal sum of all applicable category awards
+
+**Validates: Requirements 29.3, 29.4**
+
+### Property 44: Product Type Breakdown Completeness
+
+*For any* weekly or monthly awards report:
+- All agents with awards SHALL be categorized by product_type
+- Each product_type category SHALL include all agents of that type
+- No agent SHALL appear in multiple product_type categories
+
+**Validates: Requirements 29.2, 29.5**

@@ -10,22 +10,30 @@ The Insurance Incentive Analytics Engine is a FastAPI-based system that processe
 - **Policy**: A single insurance policy record identified by V_POLICY_NO
 - **NOP**: Number of Policies (count of unique V_POLICY_NO)
 - **ANP**: Annual Premium (sum of TOTAL_ANNUAL_PREM)
+- **GWP**: Gross Written Premium (for Faida SP product type)
 - **Agent**: An insurance agent identified by Agent Code
 - **SM**: Sales Manager identified by sm code
 - **HOA**: Head of Agency identified by hoa code
 - **Persistency**: Retention rate expressed as percentage (2025 persist, 2026 persist)
-- **Base_Incentive**: Weekly incentive calculated per agent based on NOP and ANP thresholds
+- **Persistency_Threshold**: Customizable minimum persistency percentage required for award eligibility
+- **Vintage**: Agent tenure in years (< 1 year = new agent, ≥ 1 year = established agent)
+- **Product_Type**: Category of insurance product (Conventional, Faida, Faida SP, Risk)
+- **ANP_Growth**: Percentage growth in ANP from previous period
+- **Frequency**: Payment frequency type (annual, single, or regular)
+- **Base_Incentive**: Weekly/monthly incentive calculated per agent based on NOP and ANP thresholds
 - **Leadership_Bonus**: Additional incentive for top-performing agents (Unit Leader, Branch Leader, National Leader)
+- **Award_Category**: Classification of award type (NOPS, ANP, Growth, Leadership, Top Achievers Club)
 - **Unit**: Group of agents under a single SM
 - **Branch**: Group of SMs under a single HOA
 - **Tier**: SM incentive classification level (A through F)
+- **Week**: 7-day period starting from week 1 (start date 2025-12-29)
 - **Input_Excel**: Uploaded Excel file containing policy data
 - **Output_Excel**: Generated multi-sheet Excel report with analytics
 - **Date_Range**: User-specified start_date and end_date for filtering records
 - **Parser**: Component that reads and validates Input_Excel structure
 - **Aggregator**: Component that groups and sums policy data
 - **Incentive_Calculator**: Component that applies TUCHAPE KAZI 2026 rules
-- **Report_Generator**: Component that creates Output_Excel with multiple sheets
+- **Report_Generator**: Component that creates OUTPUT_Excel with multiple sheets
 - **Pretty_Printer**: Component that formats data structures into Excel format
 
 ## Requirements
@@ -212,3 +220,195 @@ The Insurance Incentive Analytics Engine is a FastAPI-based system that processe
 3. THE System SHALL organize utility functions (file handling, validation) in the utils/ directory
 4. THE System SHALL organize request and response data models in the schemas/ directory
 5. THE System SHALL separate business rules, aggregation logic, and API layer into distinct modules
+
+### Requirement 16: Support Enhanced Input Data with Product Type and Vintage
+
+**User Story:** As a user, I want to upload Excel files with product type and agent vintage information, so that awards can be calculated based on product categories and agent tenure.
+
+#### Acceptance Criteria
+
+1. THE Parser SHALL validate that the Input_Excel contains new required columns: vintage, product_type, ANP_growth, GWP, frequency
+2. THE Parser SHALL convert vintage column to float type (representing years)
+3. THE Parser SHALL validate that product_type values are one of: Conventional, Faida, Faida SP, Risk
+4. THE Parser SHALL convert ANP_growth to float type (representing percentage)
+5. THE Parser SHALL convert GWP to float type
+6. THE Parser SHALL convert frequency to string type and validate values are one of: annual, single, regular
+7. WHEN any new required column is missing, THE System SHALL return an error message listing the missing columns
+8. WHEN product_type contains invalid values, THE System SHALL return an error identifying the problematic rows
+
+### Requirement 17: Calculate Weekly Agent Awards (No Vintage Check)
+
+**User Story:** As a user, I want weekly agent awards calculated based on ANP tiers without vintage restrictions, so that all agents are eligible regardless of tenure.
+
+#### Acceptance Criteria
+
+1. THE System SHALL calculate weeks from week 1 starting 2025-12-29
+2. WHEN an agent has ANP < 60,000, THE Incentive_Calculator SHALL award KSH 500 per week with maximum payout of 5,000 per agent per week
+3. WHEN an agent has ANP 60,000-119,999, THE Incentive_Calculator SHALL award KSH 750 per week with maximum payout of 7,500 per agent per week
+4. WHEN an agent has ANP ≥ 120,000, THE Incentive_Calculator SHALL award KSH 1,000 per week with maximum payout of 10,000 per agent per week
+5. THE System SHALL apply these awards to all agents regardless of vintage status
+
+### Requirement 18: Calculate Weekly Leading Agent Bonuses
+
+**User Story:** As a user, I want leading agents to receive weekly bonuses at unit, branch, and national levels, so that top performers are recognized weekly.
+
+#### Acceptance Criteria
+
+1. FOR EACH Unit (group by SM), WHEN an agent has minimum 2 NOPS AND ANP ≥ 120,000, THE System SHALL identify the top-ranked agent and award extra 1,000 KSH
+2. FOR EACH Branch (group by HOA), WHEN an agent has minimum 2 NOPS AND ANP ≥ 240,000, THE System SHALL identify the top-ranked agent and award extra 2,000 KSH
+3. WHEN an agent has minimum 2 NOPS AND ANP ≥ 360,000 nationally, THE System SHALL identify the top-ranked agent and award extra 3,000 KSH
+4. WHEN multiple agents tie on NOPS, THE System SHALL use highest ANP as tie-breaker
+5. WHEN an agent qualifies for multiple leadership levels, THE System SHALL award all applicable bonuses cumulatively
+
+### Requirement 19: Calculate Monthly NOPS Category Awards (Conventional Product)
+
+**User Story:** As a user, I want monthly awards calculated for agents based on NOPS achievement in Conventional products, so that policy count performance is recognized.
+
+#### Acceptance Criteria
+
+1. FOR agents with Product_Type = Conventional AND Vintage < 1 year AND minimum 2 NOPS, THE System SHALL award 1,000 KSH
+2. FOR agents with Product_Type = Conventional AND Vintage < 1 year AND minimum 4 NOPS, THE System SHALL award 2,000 KSH
+3. FOR agents with Product_Type = Conventional AND no vintage check AND minimum 5 NOPS, THE System SHALL award 3,000 KSH
+4. FOR agents with Product_Type = Conventional AND minimum 4 NOPS AND ANP ≥ 200,000 in their Unit, THE System SHALL award extra 1,000 KSH as Leading Unit award
+5. FOR agents with Product_Type = Conventional AND minimum 5 NOPS AND ANP ≥ 250,000 in their Branch, THE System SHALL award extra 2,000 KSH as Leading Branch award
+6. FOR agents with Product_Type = Conventional AND minimum 6 NOPS AND ANP ≥ 300,000 nationally, THE System SHALL award extra 3,000 KSH as Leading National award
+7. WHEN multiple agents tie on NOPS, THE System SHALL use highest ANP as tie-breaker
+
+### Requirement 20: Calculate Monthly NOPS Category Awards (Faida & Faida SP Products)
+
+**User Story:** As a user, I want monthly awards calculated for agents based on NOPS achievement in Faida products, so that product-specific performance is recognized.
+
+#### Acceptance Criteria
+
+1. FOR agents with Product_Type = Faida OR Faida SP AND Vintage < 1 year AND minimum 2 NOPS, THE System SHALL award 500 KSH
+2. FOR agents with Product_Type = Faida OR Faida SP AND Vintage < 1 year AND minimum 4 NOPS, THE System SHALL award 1,000 KSH
+3. FOR agents with Product_Type = Faida OR Faida SP AND no vintage check AND minimum 5 NOPS, THE System SHALL award 1,500 KSH
+4. FOR agents with Product_Type = Faida OR Faida SP AND minimum 4 NOPS AND ANP ≥ 240,000 in their Unit, THE System SHALL award extra 1,000 KSH as Leading Unit award
+5. FOR agents with Product_Type = Faida OR Faida SP AND minimum 5 NOPS AND ANP ≥ 300,000 in their Branch, THE System SHALL award extra 2,000 KSH as Leading Branch award
+6. FOR agents with Product_Type = Faida OR Faida SP AND minimum 6 NOPS AND ANP ≥ 360,000 nationally, THE System SHALL award extra 3,000 KSH as Leading National award
+7. WHEN multiple agents tie on NOPS, THE System SHALL use highest ANP as tie-breaker
+
+### Requirement 21: Calculate Monthly NOPS Category Awards (Risk Product)
+
+**User Story:** As a user, I want monthly awards calculated for agents based on NOPS achievement in Risk products, so that risk product performance is recognized.
+
+#### Acceptance Criteria
+
+1. FOR agents with Product_Type = Risk AND minimum 4 NOPS, THE System SHALL award 1,000 KSH
+2. FOR agents with Product_Type = Risk AND minimum 5 NOPS, THE System SHALL award 1,500 KSH
+3. THE System SHALL NOT apply ANP checks for Risk product NOPS awards
+
+### Requirement 22: Calculate Monthly ANP Category Awards (Conventional Product)
+
+**User Story:** As a user, I want monthly awards calculated for agents based on ANP achievement in Conventional products, so that premium volume performance is recognized.
+
+#### Acceptance Criteria
+
+1. FOR agents with Product_Type = Conventional AND Vintage < 1 year AND ANP 100,000-199,999, THE System SHALL award 1,000 KSH
+2. FOR agents with Product_Type = Conventional AND ANP 200,000-299,999 with ANP_Growth ≥ 20%, THE System SHALL award 2,000 KSH
+3. FOR agents with Product_Type = Conventional AND ANP 300,000-399,999 with ANP_Growth ≥ 20%, THE System SHALL award 3,000 KSH
+4. FOR agents with Product_Type = Conventional AND ANP 400,000-599,999 with ANP_Growth ≥ 20%, THE System SHALL award 4,000 KSH
+5. FOR agents with Product_Type = Conventional AND ANP 600,000-999,999 with ANP_Growth ≥ 20%, THE System SHALL award 6,000 KSH
+6. FOR agents with Product_Type = Conventional AND ANP ≥ 1,000,000 with ANP_Growth ≥ 20%, THE System SHALL award 8,000 KSH
+7. FOR agents with Product_Type = Conventional AND frequency = annual OR single, THE System SHALL award 1% of ANP
+8. FOR agents with Product_Type = Conventional AND minimum 2 NOPS AND ANP ≥ 300,000 with ANP_Growth ≥ 20% in their Unit, THE System SHALL award extra 1,000 KSH as Leading Unit award
+9. FOR agents with Product_Type = Conventional AND minimum 2 NOPS AND ANP ≥ 500,000 with ANP_Growth ≥ 20% in their Branch, THE System SHALL award extra 2,000 KSH as Leading Branch award
+10. FOR agents with Product_Type = Conventional AND minimum 2 NOPS AND ANP ≥ 1,000,000 with ANP_Growth ≥ 20% nationally, THE System SHALL award extra 3,000 KSH as Leading National award
+
+### Requirement 23: Calculate Monthly ANP Category Awards (Faida Product)
+
+**User Story:** As a user, I want monthly awards calculated for agents based on ANP achievement in Faida products, so that Faida-specific premium performance is recognized.
+
+#### Acceptance Criteria
+
+1. FOR agents with Product_Type = Faida AND Vintage < 1 year AND ANP 100,000-199,999, THE System SHALL award 500 KSH
+2. FOR agents with Product_Type = Faida AND ANP 200,000-299,999 with ANP_Growth ≥ 20%, THE System SHALL award 1,000 KSH
+3. FOR agents with Product_Type = Faida AND ANP 300,000-399,999 with ANP_Growth ≥ 20%, THE System SHALL award 1,500 KSH
+4. FOR agents with Product_Type = Faida AND ANP 400,000-599,999 with ANP_Growth ≥ 20%, THE System SHALL award 2,000 KSH
+5. FOR agents with Product_Type = Faida AND ANP 600,000-999,999 with ANP_Growth ≥ 20%, THE System SHALL award 3,000 KSH
+6. FOR agents with Product_Type = Faida AND ANP ≥ 1,000,000 with ANP_Growth ≥ 20%, THE System SHALL award 4,000 KSH
+7. FOR agents with Product_Type = Faida AND minimum 2 NOPS AND ANP ≥ 300,000 with ANP_Growth ≥ 20% in their Unit, THE System SHALL award extra 1,000 KSH as Leading Unit award
+8. FOR agents with Product_Type = Faida AND minimum 2 NOPS AND ANP ≥ 600,000 with ANP_Growth ≥ 20% in their Branch, THE System SHALL award extra 2,000 KSH as Leading Branch award
+9. FOR agents with Product_Type = Faida AND minimum 2 NOPS AND ANP ≥ 1,000,000 with ANP_Growth ≥ 20% nationally, THE System SHALL award extra 3,000 KSH as Leading National award
+10. WHEN multiple agents tie on ANP, THE System SHALL use highest NOPS as tie-breaker
+
+### Requirement 24: Calculate Monthly ANP Category Awards (Faida SP Product)
+
+**User Story:** As a user, I want monthly awards calculated for agents based on ANP/GWP achievement in Faida SP products, so that Faida SP-specific performance is recognized.
+
+#### Acceptance Criteria
+
+1. FOR agents with Product_Type = Faida SP AND ANP < 1,000,000, THE System SHALL award 1% of ANP
+2. FOR agents with Product_Type = Faida SP AND ANP ≥ 1,000,000, THE System SHALL award 1% of GWP
+3. FOR agents with Product_Type = Faida SP AND minimum 2 NOPS AND ANP ≥ 300,000 with ANP_Growth ≥ 20% in their Unit, THE System SHALL award extra 1,000 KSH as Leading Unit award
+4. FOR agents with Product_Type = Faida SP AND minimum 2 NOPS AND ANP ≥ 600,000 with ANP_Growth ≥ 20% in their Branch, THE System SHALL award extra 2,000 KSH as Leading Branch award
+5. FOR agents with Product_Type = Faida SP AND minimum 2 NOPS AND ANP ≥ 1,000,000 with ANP_Growth ≥ 20% nationally, THE System SHALL award extra 3,000 KSH as Leading National award
+6. WHEN multiple agents tie on ANP, THE System SHALL use highest NOPS as tie-breaker
+
+### Requirement 25: Calculate Monthly ANP Category Awards (Risk Product)
+
+**User Story:** As a user, I want monthly awards calculated for agents based on ANP achievement in Risk products, so that risk product premium performance is recognized.
+
+#### Acceptance Criteria
+
+1. FOR agents with Product_Type = Risk AND ANP 10,000-29,999, THE System SHALL award 500 KSH
+2. FOR agents with Product_Type = Risk AND ANP 30,000-59,999, THE System SHALL award 1,000 KSH
+3. FOR agents with Product_Type = Risk AND ANP 60,000-99,999, THE System SHALL award 1,500 KSH
+4. FOR agents with Product_Type = Risk AND ANP ≥ 100,000, THE System SHALL award 2,000 KSH
+
+### Requirement 26: Calculate Monthly Growth Category Awards
+
+**User Story:** As a user, I want monthly awards calculated for agents based on ANP growth percentage, so that growth achievement is recognized.
+
+#### Acceptance Criteria
+
+1. FOR agents with ANP_Growth 100%-199%, THE System SHALL award 2,000 KSH
+2. FOR agents with ANP_Growth 200%-299%, THE System SHALL award 3,000 KSH
+3. FOR agents with ANP_Growth 300%-399%, THE System SHALL award 4,000 KSH
+4. FOR agents with ANP_Growth 400%-499%, THE System SHALL award 5,000 KSH
+5. FOR agents with ANP_Growth ≥ 500%, THE System SHALL award 6,000 KSH
+
+### Requirement 27: Calculate Top Achievers Club Awards
+
+**User Story:** As a user, I want agents achieving top performance to receive Top Achievers Club awards, so that exceptional performers are recognized.
+
+#### Acceptance Criteria
+
+1. FOR agents with NOPS ≥ 5 OR ANP ≥ 300,000 (using ANP summation for weekly/monthly/quarterly periods), THE System SHALL award 1,000 KSH as Top Achievers Club award
+2. THE System SHALL apply this award in addition to other category awards
+
+### Requirement 28: Apply Customizable Persistency Checks
+
+**User Story:** As a user, I want to customize persistency thresholds for award eligibility, so that persistency requirements can be adjusted based on business needs.
+
+#### Acceptance Criteria
+
+1. THE System SHALL check persistency conditions: 2025 persist ≥ Persistency_Threshold_2025 AND 2026 persist ≥ Persistency_Threshold_2026
+2. WHEN persistency conditions are NOT satisfied, THE System SHALL add the comment "Qualified wst persistency" to the agent record
+3. WHEN persistency conditions are NOT satisfied, THE System SHALL retain the calculated award amounts without reduction
+4. THE System SHALL allow users to customize Persistency_Threshold_2025 and Persistency_Threshold_2026 via API parameters
+5. THE System SHALL use default thresholds: 2025 ≥ 70%, 2026 ≥ 80% when not specified
+6. BOTH persistency conditions must be met for the agent to pass persistency check
+
+### Requirement 29: Generate Separate Weekly and Monthly Award Sheets
+
+**User Story:** As a user, I want separate Excel sheets for weekly and monthly awards, so that I can easily distinguish between award types.
+
+#### Acceptance Criteria
+
+1. THE Report_Generator SHALL create separate sheets for weekly awards and monthly awards
+2. THE Report_Generator SHALL include product type breakdown in both weekly and monthly sheets
+3. THE Report_Generator SHALL display award category breakdown (NOPS, ANP, Growth, Leadership, Top Achievers) in monthly awards sheet
+4. THE Report_Generator SHALL show persistency status and comments in all award sheets
+5. THE Report_Generator SHALL include all award categories and amounts for each agent
+
+### Requirement 30: Support API Parameters for Persistency Customization
+
+**User Story:** As a user, I want to customize persistency thresholds via API parameters, so that different business scenarios can be tested.
+
+#### Acceptance Criteria
+
+1. THE System SHALL accept optional parameters: persistency_threshold_2025 and persistency_threshold_2026 in POST /analyze/weekly and POST /analyze/monthly endpoints
+2. WHEN parameters are provided, THE System SHALL use them instead of default thresholds
+3. WHEN parameters are not provided, THE System SHALL use default thresholds: 2025 ≥ 70%, 2026 ≥ 80%
+4. WHEN invalid threshold values are provided (not between 0-100), THE System SHALL return an error message

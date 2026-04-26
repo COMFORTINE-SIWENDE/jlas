@@ -10,6 +10,8 @@ class WeeklyAnalyticsRequest(BaseModel):
     
     start_date: date
     end_date: date
+    persistency_threshold_2025: float = Field(default=70.0, ge=0, le=100, description="2025 persistency threshold")
+    persistency_threshold_2026: float = Field(default=80.0, ge=0, le=100, description="2026 persistency threshold")
 
 
 class MonthlyAnalyticsRequest(BaseModel):
@@ -18,6 +20,8 @@ class MonthlyAnalyticsRequest(BaseModel):
     month: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}$", description="Month in YYYY-MM format")
     start_date: Optional[date] = None
     end_date: Optional[date] = None
+    persistency_threshold_2025: float = Field(default=70.0, ge=0, le=100, description="2025 persistency threshold")
+    persistency_threshold_2026: float = Field(default=80.0, ge=0, le=100, description="2026 persistency threshold")
     
     @model_validator(mode='after')
     def validate_date_params(self):

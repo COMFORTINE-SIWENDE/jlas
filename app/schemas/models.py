@@ -16,6 +16,18 @@ class PolicyRecord(BaseModel):
     hoa: str
     persist_2025: float = Field(ge=0, le=100, description="2025 persistency percentage")
     persist_2026: float = Field(ge=0, le=100, description="2026 persistency percentage")
+    vintage: float = Field(ge=0, description="Agent tenure in years")
+    product_type: str = Field(description="Conventional, Faida, Faida SP, or Risk")
+    anp_growth: float = Field(ge=0, description="ANP growth percentage")
+    gwp: float = Field(ge=0, description="Gross written premium")
+    frequency: str = Field(description="annual, single, or regular")
+
+
+class PersistencyThresholds(BaseModel):
+    """Customizable persistency thresholds for award eligibility."""
+    
+    threshold_2025: float = Field(default=70.0, ge=0, le=100, description="2025 persistency threshold")
+    threshold_2026: float = Field(default=80.0, ge=0, le=100, description="2026 persistency threshold")
 
 
 class AgentMetrics(BaseModel):
@@ -28,6 +40,11 @@ class AgentMetrics(BaseModel):
     anp: float = Field(ge=0, description="Annual premium sum")
     persist_2025: float = Field(ge=0, le=100)
     persist_2026: float = Field(ge=0, le=100)
+    vintage: float = Field(ge=0, description="Agent tenure in years")
+    product_type: str = Field(description="Conventional, Faida, Faida SP, or Risk")
+    anp_growth: float = Field(ge=0, description="ANP growth percentage")
+    gwp: float = Field(ge=0, description="Gross written premium")
+    frequency: str = Field(description="annual, single, or regular")
 
 
 class SMMetrics(BaseModel):

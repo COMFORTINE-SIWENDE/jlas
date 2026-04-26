@@ -18,22 +18,38 @@ class DataAggregator:
         Returns:
             List of AgentMetrics with NOP and ANP computed
         """
+        # Determine which columns are available (new columns may not exist in older files)
+        agg_dict = {
+            'V_POLICY_NO': 'nunique',
+            'TOTAL_ANNUAL_PREM': 'sum',
+            'sm': 'first',
+            'hoa': 'first',
+            '2025 persist': 'first',
+            '2026 persist': 'first',
+        }
+        new_cols = ['vintage', 'product_type', 'ANP_growth', 'GWP', 'frequency']
+        for col in new_cols:
+            if col in df.columns:
+                agg_dict[col] = 'first'
+
         # Group by Agent Code
-        grouped = df.groupby('Agent Code').agg({
-            'V_POLICY_NO': 'nunique',  # Count unique policies (NOP)
-            'TOTAL_ANNUAL_PREM': 'sum',  # Sum annual premium (ANP)
-            'sm': 'first',  # Preserve SM association
-            'hoa': 'first',  # Preserve HOA association
-            '2025 persist': 'first',  # Take first persistency value
-            '2026 persist': 'first'
-        }).reset_index()
-        
-        # Rename columns
-        grouped.columns = [
-            'agent_code', 'nop', 'anp', 'sm', 'hoa', 
-            'persist_2025', 'persist_2026'
-        ]
-        
+        grouped = df.groupby('Agent Code').agg(agg_dict).reset_index()
+
+        # Build rename map
+        rename_map = {
+            'Agent Code': 'agent_code',
+            'V_POLICY_NO': 'nop',
+            'TOTAL_ANNUAL_PREM': 'anp',
+            'sm': 'sm',
+            'hoa': 'hoa',
+            '2025 persist': 'persist_2025',
+            '2026 persist': 'persist_2026',
+        }
+        for col in new_cols:
+            if col in grouped.columns:
+                rename_map[col] = col.lower() if col != 'ANP_growth' else 'anp_growth'
+        grouped = grouped.rename(columns=rename_map)
+
         # Convert to AgentMetrics objects
         agent_metrics = []
         for _, row in grouped.iterrows():
@@ -44,7 +60,12 @@ class DataAggregator:
                 nop=int(row['nop']),
                 anp=float(row['anp']),
                 persist_2025=float(row['persist_2025']),
-                persist_2026=float(row['persist_2026'])
+                persist_2026=float(row['persist_2026']),
+                vintage=float(row['vintage']) if 'vintage' in row else 0.0,
+                product_type=str(row['product_type']) if 'product_type' in row else 'Conventional',
+                anp_growth=float(row['anp_growth']) if 'anp_growth' in row else 0.0,
+                gwp=float(row['gwp']) if 'gwp' in row else 0.0,
+                frequency=str(row['frequency']) if 'frequency' in row else 'regular',
             ))
         
         return agent_metrics
